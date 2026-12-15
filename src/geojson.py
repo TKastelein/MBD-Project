@@ -147,7 +147,7 @@ class Polygon(Geometry):
             assert len(cutout) >= 4
 
     def __contains__(self, item: Coordinate):
-        # count number of intersections with sides to the right
+        # count number of sides to the right
         hits = 0
 
         for i in range(len(self.coords)):
