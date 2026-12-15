@@ -1,9 +1,28 @@
 from typing import Any, Iterable, List, Tuple
 
+Coordinate = Tuple[float, float]
+
+
+def parse_Coordinate(v: Any) -> Coordinate:
+    assert isinstance(v, list)
+    long, lat = v
+    assert isinstance(long, float)
+    assert isinstance(lat, float)
+
+    return (long, lat)
+
+
+def parse_Coordinates(v: Any) -> Iterable[Coordinate]:
+    assert isinstance(v, list)
+    return map(parse_Coordinate, v)
+
 
 class Geometry:
     def __init__(self) -> None:
         pass
+
+    def __contains__(self, item: Coordinate):
+        raise NotImplementedError("method not implemented by subclass")
 
     @staticmethod
     def parse(v: Any) -> Geometry:
@@ -29,23 +48,6 @@ class Geometry:
         raise SyntaxError(f"invalid type: {v["type"]}")
 
 
-Coordinate = Tuple[float, float]
-
-
-def parse_Coordinate(v: Any) -> Coordinate:
-    assert isinstance(v, list)
-    long, lat = v
-    assert isinstance(long, float)
-    assert isinstance(lat, float)
-
-    return (long, lat)
-
-
-def parse_Coordinates(v: Any) -> Iterable[Coordinate]:
-    assert isinstance(v, list)
-    return map(parse_Coordinate, v)
-
-
 class Point(Geometry):
     def __init__(self, coord: Coordinate) -> None:
         super().__init__()
@@ -69,6 +71,12 @@ class LineString(Geometry):
         super().__init__()
         self.coords = list(coords)
 
+    def __iter__(self):
+        return iter(self.coords)
+
+    def __len__(self):
+        return len(self.coords)
+
     def __repr__(self) -> str:
         return f"LineString({repr(self.coords)})"
 
@@ -88,6 +96,9 @@ class Polygon(Geometry):
         self.coords = list(coords)
         self.cutouts = [list(c) for c in cutouts]
 
+    def __len__(self):
+        return len(self.coords)
+
     def __repr__(self) -> str:
         return f"Polygon({repr(self.coords)}, {repr(self.cutouts)})"
 
@@ -105,6 +116,12 @@ class MultiPoint(Geometry):
     def __init__(self, points: Iterable[Point]) -> None:
         super().__init__()
         self.points = list(points)
+
+    def __iter__(self):
+        return iter(self.points)
+
+    def __len__(self):
+        return len(self.points)
 
     def __repr__(self) -> str:
         return f"MultiPoint({repr(self.points)})"
@@ -124,6 +141,12 @@ class MultiLineString(Geometry):
         super().__init__()
         self.lines = list(lines)
 
+    def __iter__(self):
+        iter(self.lines)
+
+    def __len__(self):
+        return len(self.lines)
+
     def __repr__(self) -> str:
         return f"MultiLineString({repr(self.lines)})"
 
@@ -142,6 +165,12 @@ class MultiPolygon(Geometry):
     def __init__(self, polygons: Iterable[Polygon]) -> None:
         super().__init__()
         self.polygons = list(polygons)
+
+    def __iter__(self):
+        return iter(self.polygons)
+
+    def __len__(self):
+        return len(self.polygons)
 
     def __repr__(self) -> str:
         return f"MultiPolygon({repr(self.polygons)})"
@@ -163,6 +192,12 @@ class GeometryCollection(Geometry):
     def __init__(self, geometries: Iterable[Geometry]) -> None:
         super().__init__()
         self.geometries = list(geometries)
+
+    def __iter__(self):
+        return iter(self.geometries)
+
+    def __len__(self):
+        return len(self.geometries)
 
     def __repr__(self) -> str:
         return f"GeometryCollection({repr(self.geometries)})"
@@ -199,6 +234,12 @@ class Feature:
 class FeatureCollection:
     def __init__(self, features: Iterable[Feature]) -> None:
         self.features = list(features)
+
+    def __iter__(self):
+        return iter(self.features)
+
+    def __len__(self):
+        return len(self.features)
 
     def __repr__(self) -> str:
         return f"FeatureCollection({repr(self.features)})"
