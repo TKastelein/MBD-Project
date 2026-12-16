@@ -1,18 +1,11 @@
-from typing import Any, Iterable, Tuple
+from typing import Any, Iterable
 
-Coordinate = Tuple[float, float]
-"""(longitude, latitude pair)"""
-
-
-def sub(a: Coordinate, b: Coordinate) -> Coordinate:
-    return (a[0] - b[0], a[1] - b[1])
-
-
-def dot(a: Coordinate, b: Coordinate) -> float:
-    return a[0] * b[0] + a[1] * b[1]
+from coordinate import Coordinate
+from util import is_approx
 
 
 def parse_Coordinate(v: Any) -> Coordinate:
+    """Parses a 2D coordinate tuple"""
     assert isinstance(v, list)
     long, lat = v
     assert isinstance(long, float)
@@ -22,17 +15,20 @@ def parse_Coordinate(v: Any) -> Coordinate:
 
 
 def parse_Coordinates(v: Any) -> Iterable[Coordinate]:
+    """Parses a list of 2D coordinate tuples"""
     assert isinstance(v, list)
     return map(parse_Coordinate, v)
 
 
-def is_approx(a: float, b: float) -> bool:
-    return abs(a - b) <= 0.001
-
-
 class Geometry:
+    """Geometric shape of a Feature"""
+
     def __init__(self) -> None:
         pass
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        """Yields all Coordinate tuples that make up this shape"""
+        raise NotImplementedError("method not implemented by subclass")
 
     def __contains__(self, item: Coordinate):
         raise NotImplementedError("method not implemented by subclass")
@@ -62,10 +58,15 @@ class Geometry:
 
 
 class Point(Geometry):
+    """Singular 2D point"""
+
     def __init__(self, coord: Coordinate) -> None:
         super().__init__()
 
         self.coord = coord
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        yield self.coord
 
     def __contains__(self, item: Coordinate):
         return item == self.coord
@@ -84,11 +85,16 @@ class Point(Geometry):
 
 
 class LineString(Geometry):
+    """Multiple points strung together"""
+
     def __init__(self, coords: Iterable[Coordinate]) -> None:
         super().__init__()
 
         self.coords = list(coords)
         assert len(self.coords) >= 2
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        yield from self.coords
 
     def __contains__(self, item: Coordinate):
         for i in range(0, len(self.coords) - 1):
@@ -136,6 +142,8 @@ def is_left_of_line_segment(p: Coordinate, a: Coordinate, b: Coordinate) -> bool
 
 
 class Polygon(Geometry):
+    """Closed 2D area, potentially with holes cut out of it"""
+
     def __init__(self, coords: Iterable[Coordinate], cutouts: Iterable[Iterable[Coordinate]] = []) -> None:
         super().__init__()
 
@@ -145,6 +153,9 @@ class Polygon(Geometry):
         self.cutouts = [list(c) for c in cutouts]
         for cutout in self.cutouts:
             assert len(cutout) >= 4
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        yield from self.coords
 
     def __contains__(self, item: Coordinate):
         # count number of sides to the right
@@ -192,11 +203,17 @@ class Polygon(Geometry):
 
 
 class MultiPoint(Geometry):
+    """A collection of multiple points"""
+
     def __init__(self, points: Iterable[Point]) -> None:
         super().__init__()
 
         self.points = list(points)
         assert len(self.points) != 0
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        for p in self:
+            yield from p.coordinates()
 
     def __contains__(self, item: Coordinate):
         return any(item in p for p in self)
@@ -221,11 +238,17 @@ class MultiPoint(Geometry):
 
 
 class MultiLineString(Geometry):
+    """A collection of multiple line strings"""
+
     def __init__(self, line_strings: Iterable[LineString]) -> None:
         super().__init__()
 
         self.line_strings = list(line_strings)
         assert len(self.line_strings) != 0
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        for l in self:
+            yield from l.coordinates()
 
     def __contains__(self, item: Coordinate):
         return any(item in ls for ls in self)
@@ -251,11 +274,17 @@ class MultiLineString(Geometry):
 
 
 class MultiPolygon(Geometry):
+    """A collection of multiple polygons"""
+
     def __init__(self, polygons: Iterable[Polygon]) -> None:
         super().__init__()
 
         self.polygons = list(polygons)
         assert len(self.polygons) != 0
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        for p in self:
+            yield from p.coordinates()
 
     def __contains__(self, item: Coordinate):
         return any(item in p for p in self)
@@ -283,11 +312,17 @@ class MultiPolygon(Geometry):
 
 
 class GeometryCollection(Geometry):
+    """Union of multiple geometric shapes"""
+
     def __init__(self, geometries: Iterable[Geometry]) -> None:
         super().__init__()
 
         self.geometries = list(geometries)
         assert len(self.geometries) != 0
+
+    def coordinates(self) -> Iterable[Coordinate]:
+        for g in self:
+            yield from g.coordinates()
 
     def __contains__(self, item: Coordinate):
         return any(item in g for g in self)
@@ -313,7 +348,9 @@ class GeometryCollection(Geometry):
 
 
 class Feature:
-    def __init__(self, geometry: Geometry, properties: dict) -> None:
+    """Some place or object with a shape"""
+
+    def __init__(self, geometry: Geometry, properties: dict[str, Any]) -> None:
         self.geometry = geometry
         self.properties = properties
 
@@ -334,6 +371,8 @@ class Feature:
 
 
 class FeatureCollection:
+    """A collection of features"""
+
     def __init__(self, features: Iterable[Feature]) -> None:
         self.features = list(features)
         assert len(self.features) != 0
