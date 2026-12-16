@@ -4,6 +4,8 @@ from coordinate import Coordinate, Rectangle, Located
 
 
 class QuadTreeCellChildren[T]:
+    __slots__ = ("nw", "ne", "sw", "se")
+
     def __init__(self, nw: QuadTreeCell[T], ne: QuadTreeCell[T], sw: QuadTreeCell[T], se: QuadTreeCell[T]) -> None:
         self.nw = nw
         self.ne = ne
@@ -60,6 +62,8 @@ class QuadTreeCellChildren[T]:
 
 
 class QuadTreeCell[T]:
+    __slots__ = ("parent", "bounds", "children")
+
     def __init__(
         self,
         parent: QuadTreeCell[T] | None,
@@ -253,34 +257,42 @@ class QuadTreeCell[T]:
 
     def donut_around(self) -> Iterator[QuadTreeCell[T]]:
         """Yields all leaf nodes in a rectangular shape (including corners) around this one"""
-        n_cells = list(self.north_edge())
-        e_cells = list(self.east_edge())
-        s_cells = list(self.south_edge())
-        w_cells = list(self.west_edge())
 
-        if n_cells:
-            nw_corner = n_cells[0].west_cell()
+        n_cells = self.north_edge()
+        n_cells_next = next(n_cells)
+        if n_cells_next:
+            nw_corner = n_cells_next.west_cell()
             if nw_corner is not None:
                 yield nw_corner
+            yield n_cells_next
             yield from n_cells
 
-        if e_cells:
-            ne_corner = e_cells[0].north_cell()
+        e_cells = self.east_edge()
+        e_cells_next = next(e_cells)
+        if e_cells_next:
+            ne_corner = e_cells_next.north_cell()
             if ne_corner is not None:
                 yield ne_corner
-            yield from e_cells[1:]
+            yield e_cells_next
+            yield from e_cells
 
-        if s_cells:
-            se_corner = s_cells[0].east_cell()
+        s_cells = self.south_edge()
+        s_cells_next = next(s_cells)
+        if s_cells_next:
+            se_corner = s_cells_next.east_cell()
             if se_corner is not None:
                 yield se_corner
-            yield from s_cells[1:]
+            yield s_cells_next
+            yield from s_cells
 
-        if w_cells:
-            sw_corner = w_cells[0].south_cell()
+        w_cells = self.west_edge()
+        w_cells_next = next(w_cells)
+        if w_cells_next:
+            sw_corner = w_cells_next.south_cell()
             if sw_corner is not None:
                 yield sw_corner
-            yield from w_cells[1:-1]
+            yield w_cells_next
+            yield from w_cells
 
     def __repr__(self) -> str:
         return f"QTNode({repr(self.bounds)}, {repr(self.children)})"

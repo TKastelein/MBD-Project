@@ -1,5 +1,6 @@
-from itertools import chain
-from typing import Any, Iterable, Set
+from dataclasses import dataclass
+from itertools import chain, pairwise
+from typing import Any, Iterable, List, Set
 
 from coordinate import Coordinate, Located, Rectangle, squared_distance
 from quadtree import QuadTreeCell
@@ -16,17 +17,15 @@ def parse_Coordinate(v: Any) -> Coordinate:
     return (long, lat)
 
 
-def parse_Coordinates(v: Any) -> Iterable[Coordinate]:
+def parse_Coordinates(v: Any) -> List[Coordinate]:
     """Parses a list of 2D coordinate tuples"""
     assert isinstance(v, list)
-    return map(parse_Coordinate, v)
+    return [parse_Coordinate(c) for c in v]
 
 
+@dataclass(frozen=True)
 class Geometry:
     """Geometric shape of a Feature"""
-
-    def __init__(self) -> None:
-        pass
 
     def coordinates(self) -> Iterable[Coordinate]:
         """Yields all Coordinate tuples that make up this shape"""
@@ -59,13 +58,11 @@ class Geometry:
         raise SyntaxError(f"invalid type: {v["type"]}")
 
 
+@dataclass(frozen=True)
 class Point(Geometry):
     """Singular 2D point"""
 
-    def __init__(self, coord: Coordinate) -> None:
-        super().__init__()
-
-        self.coord = coord
+    coord: Coordinate
 
     def coordinates(self) -> Iterable[Coordinate]:
         yield self.coord
@@ -83,16 +80,16 @@ class Point(Geometry):
         assert v["type"] == "Point"
         assert "coordinates" in v
 
-        return Point(parse_Coordinate(v["type"]))
+        return Point(parse_Coordinate(v["coordinates"]))
 
 
+@dataclass(frozen=True)
 class LineString(Geometry):
     """Multiple points strung together"""
 
-    def __init__(self, coords: Iterable[Coordinate]) -> None:
-        super().__init__()
+    coords: List[Coordinate]
 
-        self.coords = list(coords)
+    def __post_init__(self):
         assert len(self.coords) >= 2
 
     def coordinates(self) -> Iterable[Coordinate]:
@@ -143,16 +140,15 @@ def is_left_of_line_segment(p: Coordinate, a: Coordinate, b: Coordinate) -> bool
     return x_intersect > px
 
 
+@dataclass(frozen=True)
 class Polygon(Geometry):
     """Closed 2D area, potentially with holes cut out of it"""
 
-    def __init__(self, coords: Iterable[Coordinate], cutouts: Iterable[Iterable[Coordinate]] = []) -> None:
-        super().__init__()
+    coords: List[Coordinate]
+    cutouts: List[List[Coordinate]]
 
-        self.coords = list(coords)
+    def __post_init__(self):
         assert len(self.coords) >= 3
-
-        self.cutouts = [list(c) for c in cutouts]
         for cutout in self.cutouts:
             assert len(cutout) >= 4
 
@@ -161,22 +157,18 @@ class Polygon(Geometry):
 
     def __contains__(self, item: Coordinate):
         # count number of sides to the right
-        hits = 0
+        contains = False
 
-        for i in range(len(self.coords)):
-            curr = self.coords[i]
-            nxt = self.coords[(i + 1) % len(self.coords)]
+        for curr, nxt in chain(pairwise(self.coords), [(self.coords[-1], self.coords[0])]):
             if is_left_of_line_segment(item, curr, nxt):
-                hits += 1
+                contains = not contains
 
         for cutout in self.cutouts:
-            for i in range(len(cutout)):
-                curr = cutout[i]
-                nxt = cutout[(i + 1) % len(cutout)]
+            for curr, nxt in chain(pairwise(cutout), [(cutout[-1], cutout[0])]):
                 if is_left_of_line_segment(item, curr, nxt):
-                    hits += 1
+                    contains = not contains
 
-        return hits % 2 == 1
+        return contains
 
     def __len__(self):
         return len(self.coords)
@@ -193,10 +185,10 @@ class Polygon(Geometry):
         assert isinstance(v["coordinates"], list)
 
         # see https://www.rfc-editor.org/info/rfc7946/#section-3.1.6
-        coords = list(parse_Coordinates(v["coordinates"][0]))
+        coords = parse_Coordinates(v["coordinates"][0])
         assert coords[0] == coords[-1]
         coords.pop()
-        cutouts = [list(parse_Coordinates(c)) for c in v["coordinates"][1:]]
+        cutouts = [parse_Coordinates(c) for c in v["coordinates"][1:]]
         for cutout in cutouts:
             assert cutout[0] == cutout[-1]
             cutout.pop()
@@ -204,13 +196,13 @@ class Polygon(Geometry):
         return Polygon(coords, cutouts)
 
 
+@dataclass(frozen=True)
 class MultiPoint(Geometry):
     """A collection of multiple points"""
 
-    def __init__(self, points: Iterable[Point]) -> None:
-        super().__init__()
+    points: List[Point]
 
-        self.points = list(points)
+    def __post_init__(self):
         assert len(self.points) != 0
 
     def coordinates(self) -> Iterable[Coordinate]:
@@ -236,16 +228,16 @@ class MultiPoint(Geometry):
         assert v["type"] == "MultiPoint"
         assert "coordinates" in v
 
-        return MultiPoint(map(Point, parse_Coordinates(v["coordinates"])))
+        return MultiPoint([Point(c) for c in parse_Coordinates(v["coordinates"])])
 
 
+@dataclass(frozen=True)
 class MultiLineString(Geometry):
     """A collection of multiple line strings"""
 
-    def __init__(self, line_strings: Iterable[LineString]) -> None:
-        super().__init__()
+    line_strings: List[LineString]
 
-        self.line_strings = list(line_strings)
+    def __post_init__(self):
         assert len(self.line_strings) != 0
 
     def coordinates(self) -> Iterable[Coordinate]:
@@ -272,16 +264,16 @@ class MultiLineString(Geometry):
         assert "coordinates" in v
         assert isinstance(v["coordinates"], list)
 
-        return MultiLineString(LineString(parse_Coordinates(c)) for c in v["coordinates"])
+        return MultiLineString([LineString(parse_Coordinates(cs)) for cs in v["coordinates"]])
 
 
+@dataclass(frozen=True)
 class MultiPolygon(Geometry):
     """A collection of multiple polygons"""
 
-    def __init__(self, polygons: Iterable[Polygon]) -> None:
-        super().__init__()
+    polygons: List[Polygon]
 
-        self.polygons = list(polygons)
+    def __post_init__(self):
         assert len(self.polygons) != 0
 
     def coordinates(self) -> Iterable[Coordinate]:
@@ -309,17 +301,20 @@ class MultiPolygon(Geometry):
         assert isinstance(v["coordinates"], list)
 
         return MultiPolygon(
-            Polygon(parse_Coordinates(coords[0]), map(parse_Coordinates, coords[1:])) for coords in v["coordinates"]
+            [
+                Polygon(parse_Coordinates(coords[0]), list(map(parse_Coordinates, coords[1:])))
+                for coords in v["coordinates"]
+            ]
         )
 
 
+@dataclass(frozen=True)
 class GeometryCollection(Geometry):
     """Union of multiple geometric shapes"""
 
-    def __init__(self, geometries: Iterable[Geometry]) -> None:
-        super().__init__()
+    geometries: List[Geometry]
 
-        self.geometries = list(geometries)
+    def __post_init__(self):
         assert len(self.geometries) != 0
 
     def coordinates(self) -> Iterable[Coordinate]:
@@ -346,15 +341,15 @@ class GeometryCollection(Geometry):
         assert "geometries" in v
         assert isinstance(v["geometries"], list)
 
-        return GeometryCollection(map(Geometry.parse, v["geometries"]))
+        return GeometryCollection([Geometry.parse(g) for g in v["geometries"]])
 
 
+@dataclass(frozen=True)
 class Feature:
     """Some place or object with a shape"""
 
-    def __init__(self, geometry: Geometry, properties: dict[str, Any]) -> None:
-        self.geometry = geometry
-        self.properties = properties
+    geometry: Geometry
+    properties: dict[str, Any]
 
     def __contains__(self, item: Coordinate):
         return item in self.geometry
@@ -372,16 +367,15 @@ class Feature:
         return Feature(Geometry.parse(v["geometry"]), v.get("properties", {}))
 
 
+@dataclass
 class FeatureCollection:
     """A collection of features"""
 
-    QTREE_SPLIT_BOUND = 32
+    features: List[Feature]
+    qtree: QuadTreeCell[Feature] | None = None
 
-    def __init__(self, features: Iterable[Feature]) -> None:
-        self.features = list(features)
+    def __post_init__(self):
         assert len(self.features) != 0
-
-        self.qtree: QuadTreeCell[Feature] | None = None
 
     def __contains__(self, item: Coordinate):
         return any(item in f for f in self)
@@ -400,23 +394,25 @@ class FeatureCollection:
             for f in self:
                 for c in f.geometry.coordinates():
                     added_to = self.qtree.add(Located(c, f))
-                    if len(added_to) > FeatureCollection.QTREE_SPLIT_BOUND:
+                    if len(added_to) > 32:  # split cell when too full
                         added_to.split()
 
         cell = self.qtree.locate(coord)
         if cell is None:
             return None
 
-        closest: Set[Located[Feature]] = set()
+        closest: List[Located[Feature]] = []
         min_sq_dist = float("inf")
 
         for c in chain([cell], cell.donut_around()):
             for loc_feature in c:
                 sq_dist = squared_distance(coord, loc_feature.coord)
                 if sq_dist < min_sq_dist:
-                    closest, min_sq_dist = {loc_feature}, sq_dist
+                    closest.clear()
+                    closest.append(loc_feature)
+                    min_sq_dist = sq_dist
                 elif is_approx(sq_dist, min_sq_dist):
-                    closest.add(loc_feature)
+                    closest.append(loc_feature)
 
         for loc in closest:
             if coord in loc.value:
@@ -440,4 +436,4 @@ class FeatureCollection:
         assert v["type"] == "FeatureCollection"
         assert "features" in v
 
-        return FeatureCollection(map(Feature.parse, v["features"]))
+        return FeatureCollection([Feature.parse(f) for f in v["features"]])

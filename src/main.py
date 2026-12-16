@@ -12,13 +12,16 @@ with open("datasets/countries.geojson") as f:
     fc = FeatureCollection.parse(obj)
 
 
-def time_funct(f: Callable[[Coordinate], Any | None], n=10000) -> float:
+def time_funct(f: Callable[[Coordinate], Any | None], n=10_000) -> float:
     start = time.time()
 
     for i in range(0, n):
         c = random_coordinate()
         at_c = f(c)
-        # print(c, at_c)
+        # if at_c is None:
+        #     print(c, at_c)
+        # else:
+        #     print(c, at_c.properties["name"])
 
     end = time.time()
 

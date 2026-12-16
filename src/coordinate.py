@@ -14,6 +14,8 @@ def squared_distance(a: Coordinate, b: Coordinate):
 class Located[T]:
     """Value found at a certain location"""
 
+    __slots__ = ("coord", "value")
+
     def __init__(self, coord: Coordinate, value: T) -> None:
         self.coord = coord
         self.value = value
@@ -26,63 +28,51 @@ class Rectangle:
     """Rectangular bounded area"""
 
     def __init__(self, sw_corner: Coordinate, ne_corner: Coordinate) -> None:
-        self.sw_corner = sw_corner
-        self.ne_corner = ne_corner
-
-    def _center(self) -> float:
-        # horizontal center
-        return (self.sw_corner[0] + self.ne_corner[0]) / 2
-
-    def _middle(self) -> float:
-        # vertical middle
-        return (self.sw_corner[1] + self.ne_corner[1]) / 2
+        self.w, self.s = sw_corner
+        self.e, self.n = ne_corner
+        self.cx, self.cy = (self.w + self.e) / 2, (self.s + self.n) / 2
 
     def north_west(self) -> Coordinate:
         """Gives the north-western most point of the Rectangle"""
-        return (self.sw_corner[0], self.ne_corner[1])
+        return (self.w, self.n)
 
     def north_center(self) -> Coordinate:
         """Gives the north-center point of the Rectangle"""
-        return (self._center(), self.ne_corner[1])
+        return (self.cx, self.n)
 
     def north_east(self) -> Coordinate:
         """Gives the north-eastern most point of the Rectangle"""
-        return self.ne_corner
+        return (self.e, self.n)
 
     def middle_west(self) -> Coordinate:
         """Gives the middle-west point of the Rectangle"""
-        return (self.sw_corner[0], self._middle())
+        return (self.w, self.cy)
 
     def middle_center(self) -> Coordinate:
-        """ "Gives the exact center of the Rectangle"""
-        return (self._center(), self._middle())
+        """Gives the exact center of the Rectangle"""
+        return (self.cx, self.cy)
 
     def middle_east(self) -> Coordinate:
         """Gives the middle-east point of the Rectangle"""
-        return (self.ne_corner[0], self._middle())
+        return (self.e, self.cy)
 
     def south_west(self) -> Coordinate:
         """Gives the south-western most point of the Rectangle"""
-        return self.sw_corner
+        return (self.w, self.s)
 
     def south_center(self) -> Coordinate:
         """Gives the south-center point of the Rectangle"""
-        return (self._center(), self.sw_corner[1])
+        return (self.cx, self.s)
 
     def south_east(self) -> Coordinate:
         """Gives the south-eastern most point of the Rectangle"""
-        return (self.ne_corner[0], self.sw_corner[1])
+        return (self.e, self.s)
 
-    def __contains__(self, item: Coordinate | Located):
+    def __contains__(self, item: Coordinate | Located) -> bool:
         if isinstance(item, Located):
             return item.coord in self
 
-        return (
-            item[0] >= self.sw_corner[0]
-            and item[1] >= self.sw_corner[1]
-            and item[0] <= self.ne_corner[0]
-            and item[1] <= self.ne_corner[1]
-        )
+        return self.w <= item[0] <= self.e and self.s <= item[1] <= self.n
 
     def __repr__(self) -> str:
-        return f"Rectangle({self.sw_corner}, {self.ne_corner})"
+        return f"Rectangle({self.south_west()}, {self.north_east()})"
