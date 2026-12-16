@@ -1,6 +1,8 @@
-from typing import Any, Iterable
+from itertools import chain
+from typing import Any, Iterable, Set
 
-from coordinate import Coordinate
+from coordinate import Coordinate, Located, Rectangle, squared_distance
+from quadtree import QuadTreeCell
 from util import is_approx
 
 
@@ -373,12 +375,54 @@ class Feature:
 class FeatureCollection:
     """A collection of features"""
 
+    QTREE_SPLIT_BOUND = 32
+
     def __init__(self, features: Iterable[Feature]) -> None:
         self.features = list(features)
         assert len(self.features) != 0
 
+        self.qtree: QuadTreeCell[Feature] | None = None
+
     def __contains__(self, item: Coordinate):
         return any(item in f for f in self)
+
+    # old implementation
+    # def feature_at(self, coord:Coordinate) -> Feature|None:
+    #     for f in self:
+    #         if coord in f:
+    #             return f
+
+    #     return None
+
+    def feature_at(self, coord: Coordinate) -> Feature | None:
+        if self.qtree is None:  # lazy evaluation
+            self.qtree = QuadTreeCell(None, Rectangle((-180, -90), (180, 90)))
+            for f in self:
+                for c in f.geometry.coordinates():
+                    added_to = self.qtree.add(Located(c, f))
+                    if len(added_to) > FeatureCollection.QTREE_SPLIT_BOUND:
+                        added_to.split()
+
+        cell = self.qtree.locate(coord)
+        if cell is None:
+            return None
+
+        closest: Set[Located[Feature]] = set()
+        min_sq_dist = float("inf")
+
+        for c in chain([cell], cell.donut_around()):
+            for loc_feature in c:
+                sq_dist = squared_distance(coord, loc_feature.coord)
+                if sq_dist < min_sq_dist:
+                    closest, min_sq_dist = {loc_feature}, sq_dist
+                elif is_approx(sq_dist, min_sq_dist):
+                    closest.add(loc_feature)
+
+        for loc in closest:
+            if coord in loc.value:
+                return loc.value
+
+        return None
 
     def __iter__(self):
         return iter(self.features)
