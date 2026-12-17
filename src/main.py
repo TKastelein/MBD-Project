@@ -5,14 +5,13 @@ import time
 
 from coordinate import Coordinate
 from geojson import FeatureCollection
-from util import is_approx, mean
 
-with open("datasets/countries.geojson") as f:
+with open("data/countries.geojson") as f:
     obj = json.load(f)
     fc = FeatureCollection.parse(obj)
 
 
-def time_funct(f: Callable[[Coordinate], Any | None], n=10_000) -> float:
+def time_funct(f: Callable[[Coordinate], Any | None], n=1000) -> float:
     start = time.time()
 
     for i in range(0, n):
