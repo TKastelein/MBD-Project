@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from itertools import chain, pairwise
-from typing import Any, Iterable, List
+from typing import Any, Dict, Iterable, List, Tuple
 
 from coordinate import Coordinate, Located, Rectangle, squared_distance
-from util import is_approx
+from util import Range, is_approx
 
 
 def parse_Coordinate(v: Any) -> Coordinate:
@@ -151,19 +151,36 @@ class Polygon(Geometry):
         for cutout in self.cutouts:
             assert len(cutout) >= 3
 
-        min_x, max_x, min_y, max_y = 180, -180, 90, -90
+        self.vert_bb_strips: Dict[int, Range] = {}
+        self.hor_bb_strips: Dict[int, Range] = {}
         for x, y in self.coordinates():
-            min_x = min(min_x, x)
-            max_x = max(max_x, x)
-            min_y = min(min_y, y)
-            max_y = max(max_y, y)
-        self.bounding_box = Rectangle((min_x, min_y), (max_x, max_y))
+            vert_k = int(x)
+            if vert_k in self.vert_bb_strips:
+                r = self.vert_bb_strips[vert_k]
+                r.lower = min(r.lower, y)
+                r.upper = max(r.upper, y)
+            else:
+                self.vert_bb_strips[vert_k] = Range(y, y)
+
+            hor_k = int(y)
+            if hor_k in self.hor_bb_strips:
+                r = self.hor_bb_strips[hor_k]
+                r.lower = min(r.lower, x)
+                r.upper = max(r.upper, x)
+            else:
+                self.hor_bb_strips[hor_k] = Range(x, x)
 
     def coordinates(self) -> Iterable[Coordinate]:
         yield from self.coords
 
     def __contains__(self, item: Coordinate):
-        if item not in self.bounding_box:
+        x, y = item
+        vert_r = self.vert_bb_strips.get(int(x))
+        if vert_r is None or y not in vert_r:
+            return False
+
+        hor_r = self.hor_bb_strips.get(int(y))
+        if hor_r is None or x not in hor_r:
             return False
 
         # count number of sides to the right

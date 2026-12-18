@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Iterable
 
 
@@ -14,3 +15,12 @@ def mean(xs: Iterable[float]) -> float:
         sum += x
 
     return sum / n
+
+
+@dataclass
+class Range:
+    lower: float
+    upper: float
+
+    def __contains__(self, item: float):
+        return self.lower <= item <= self.upper
