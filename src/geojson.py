@@ -1,9 +1,8 @@
 from dataclasses import dataclass
 from itertools import chain, pairwise
-from typing import Any, Iterable, List, Set
+from typing import Any, Iterable, List
 
 from coordinate import Coordinate, Located, Rectangle, squared_distance
-from quadtree import QuadTreeCell
 from util import is_approx
 
 
@@ -23,7 +22,7 @@ def parse_Coordinates(v: Any) -> List[Coordinate]:
     return [parse_Coordinate(c) for c in v]
 
 
-@dataclass(frozen=True)
+@dataclass
 class Geometry:
     """Geometric shape of a Feature"""
 
@@ -58,7 +57,7 @@ class Geometry:
         raise SyntaxError(f"invalid type: {v["type"]}")
 
 
-@dataclass(frozen=True)
+@dataclass
 class Point(Geometry):
     """Singular 2D point"""
 
@@ -83,7 +82,7 @@ class Point(Geometry):
         return Point(parse_Coordinate(v["coordinates"]))
 
 
-@dataclass(frozen=True)
+@dataclass
 class LineString(Geometry):
     """Multiple points strung together"""
 
@@ -140,7 +139,7 @@ def is_left_of_line_segment(p: Coordinate, a: Coordinate, b: Coordinate) -> bool
     return x_intersect > px
 
 
-@dataclass(frozen=True)
+@dataclass
 class Polygon(Geometry):
     """Closed 2D area, potentially with holes cut out of it"""
 
@@ -150,12 +149,23 @@ class Polygon(Geometry):
     def __post_init__(self):
         assert len(self.coords) >= 3
         for cutout in self.cutouts:
-            assert len(cutout) >= 4
+            assert len(cutout) >= 3
+
+        min_x, max_x, min_y, max_y = 180, -180, 90, -90
+        for x, y in self.coordinates():
+            min_x = min(min_x, x)
+            max_x = max(max_x, x)
+            min_y = min(min_y, y)
+            max_y = max(max_y, y)
+        self.bounding_box = Rectangle((min_x, min_y), (max_x, max_y))
 
     def coordinates(self) -> Iterable[Coordinate]:
         yield from self.coords
 
     def __contains__(self, item: Coordinate):
+        if item not in self.bounding_box:
+            return False
+
         # count number of sides to the right
         contains = False
 
@@ -196,7 +206,7 @@ class Polygon(Geometry):
         return Polygon(coords, cutouts)
 
 
-@dataclass(frozen=True)
+@dataclass
 class MultiPoint(Geometry):
     """A collection of multiple points"""
 
@@ -231,7 +241,7 @@ class MultiPoint(Geometry):
         return MultiPoint([Point(c) for c in parse_Coordinates(v["coordinates"])])
 
 
-@dataclass(frozen=True)
+@dataclass
 class MultiLineString(Geometry):
     """A collection of multiple line strings"""
 
@@ -267,7 +277,7 @@ class MultiLineString(Geometry):
         return MultiLineString([LineString(parse_Coordinates(cs)) for cs in v["coordinates"]])
 
 
-@dataclass(frozen=True)
+@dataclass
 class MultiPolygon(Geometry):
     """A collection of multiple polygons"""
 
@@ -308,7 +318,7 @@ class MultiPolygon(Geometry):
         )
 
 
-@dataclass(frozen=True)
+@dataclass
 class GeometryCollection(Geometry):
     """Union of multiple geometric shapes"""
 
@@ -344,7 +354,7 @@ class GeometryCollection(Geometry):
         return GeometryCollection([Geometry.parse(g) for g in v["geometries"]])
 
 
-@dataclass(frozen=True)
+@dataclass
 class Feature:
     """Some place or object with a shape"""
 
@@ -372,7 +382,6 @@ class FeatureCollection:
     """A collection of features"""
 
     features: List[Feature]
-    qtree: QuadTreeCell[Feature] | None = None
 
     def __post_init__(self):
         assert len(self.features) != 0
@@ -380,43 +389,10 @@ class FeatureCollection:
     def __contains__(self, item: Coordinate):
         return any(item in f for f in self)
 
-    # old implementation
-    # def feature_at(self, coord:Coordinate) -> Feature|None:
-    #     for f in self:
-    #         if coord in f:
-    #             return f
-
-    #     return None
-
     def feature_at(self, coord: Coordinate) -> Feature | None:
-        if self.qtree is None:  # lazy evaluation
-            self.qtree = QuadTreeCell(None, Rectangle((-180, -90), (180, 90)))
-            for f in self:
-                for c in f.geometry.coordinates():
-                    added_to = self.qtree.add(Located(c, f))
-                    if len(added_to) > 32:  # split cell when too full
-                        added_to.split()
-
-        cell = self.qtree.locate(coord)
-        if cell is None:
-            return None
-
-        closest: List[Located[Feature]] = []
-        min_sq_dist = float("inf")
-
-        for c in chain([cell], cell.donut_around()):
-            for loc_feature in c:
-                sq_dist = squared_distance(coord, loc_feature.coord)
-                if sq_dist < min_sq_dist:
-                    closest.clear()
-                    closest.append(loc_feature)
-                    min_sq_dist = sq_dist
-                elif is_approx(sq_dist, min_sq_dist):
-                    closest.append(loc_feature)
-
-        for loc in closest:
-            if coord in loc.value:
-                return loc.value
+        for f in self:
+            if coord in f:
+                return f
 
         return None
 

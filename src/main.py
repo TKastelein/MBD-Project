@@ -11,7 +11,7 @@ with open("data/countries.geojson") as f:
     fc = FeatureCollection.parse(obj)
 
 
-def time_funct(f: Callable[[Coordinate], Any | None], n=1000) -> float:
+def time_funct(f: Callable[[Coordinate], Any | None], n=100_000) -> float:
     start = time.time()
 
     for i in range(0, n):
